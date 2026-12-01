@@ -48,28 +48,22 @@
       Log in to SplitSmart
      </h2>
      <p class="muted">
-      Use the account you created in this browser.
+      Sign in to pick up where you left off.
      </p>
      <form class="form-grid" id="loginForm">
       <div class="field">
-       <label>
-        Email
-       </label>
-       <input autocomplete="email" name="email" placeholder="you@example.com" required="" type="email"/>
+       <label for="email">Email</label>
+       <input autocomplete="email" id="email" name="email" placeholder="you@example.com" required="" type="email"/>
       </div>
       <div class="field">
-       <label>
-        Password
-       </label>
-       <input autocomplete="current-password" name="password" placeholder="••••••••" required="" type="password"/>
+       <label for="password">Password</label>
+       <input autocomplete="current-password" id="password" name="password" placeholder="••••••••" required="" type="password"/>
       </div>
       <div class="form-error" id="formError">
       </div>
       <button class="btn btn-primary" type="submit">
        Log In
-       <span>
-        →
-       </span>
+       
       </button>
      </form>
      <p class="switch-auth">

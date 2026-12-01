@@ -1,7 +1,15 @@
 SS.dashboardPage = {
-    init() {
+    async init() {
         if (!SS.requireAuth()) return;
         SS.navigation.render();
+        const main = document.querySelector('main');
+        main?.setAttribute('aria-busy', 'true');
+        try {
+            await Promise.all([SS.groups.refresh(), SS.invitations.refresh()]);
+        } catch (error) {
+            if (main) main.innerHTML = `<div class="container panel empty-state"><h1>Unable to load your dashboard</h1><p>${SS.escape(error.message)}</p><button class="btn btn-primary" onclick="location.reload()">Try again</button></div>`;
+            return;
+        } finally { main?.removeAttribute('aria-busy'); }
         const user = SS.currentUser();
         const groups = SS.groups.userGroups(user.id);
         groups.forEach(group => SS.expenses.normalizeGroup(group));
@@ -28,11 +36,9 @@ SS.dashboardPage = {
         const netLabel = summary.netBalance > 0.009 ? 'You are owed' : summary.netBalance < -0.009 ? 'You owe' : 'All settled';
         host.innerHTML = [
             ['Total Expenses', SS.money(summary.totalTracked), 'Across your groups'],
-            ['You Paid', SS.money(summary.userPaid), 'Personally paid'],
-            ['Your Share', SS.money(summary.userShare), 'Your portion'],
+            ['Your Share', SS.money(summary.userShare), 'Your share of expenses'],
             ['You Are Owed', SS.money(summary.owedToUser), 'Others owe you'],
-            ['You Owe', SS.money(summary.userOwes), 'You owe others'],
-            [netLabel, `${summary.netBalance > 0.009 ? '+' : summary.netBalance < -0.009 ? '-' : ''}${SS.money(Math.abs(summary.netBalance))}`, 'Net balance']
+            ['You Owe', SS.money(summary.userOwes), 'After recorded payments']
         ].map(([label, value, helper]) => `<div class="financial-card"><span>${label}</span><strong>${value}</strong><small>${helper}</small></div>`).join('');
     },
     renderAnalytics(summary, groups, user) {
@@ -44,7 +50,7 @@ SS.dashboardPage = {
         }
         const expenseHost = document.getElementById('dashboardRecentExpenses');
         if (expenseHost) expenseHost.innerHTML = summary.recentExpenses.length ? summary.recentExpenses.map(expense => `<div class="mini-activity"><span>${SS.categoryIcon(expense.category)}</span><div><strong>${SS.escape(expense.description)}</strong><small>${SS.escape(expense.groupName)} · ${SS.escape(expense.category)}</small></div><b>${SS.money(expense.amount)}</b></div>`).join('') : '<div class="empty-state compact"><h3>No recent expenses</h3><p>Your latest expenses will appear here.</p></div>';
-        const history = SS.storage.settlementHistory().filter(record => (groups || []).some(group => group.id === record.groupId)).sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt)).slice(0, 5);
+        const history = SS.storage.settlementHistory().filter(record => record.status === 'paid' && (groups || []).some(group => group.id === record.groupId)).sort((a, b) => new Date(b.paidAt) - new Date(a.paidAt)).slice(0, 5);
         const settlementHost = document.getElementById('dashboardRecentSettlements');
         if (settlementHost) settlementHost.innerHTML = history.length ? history.map(record => `<div class="mini-activity"><span>✓</span><div><strong>${SS.escape(record.from)} → ${SS.escape(record.to)}</strong><small>${SS.escape(record.groupName || 'Group')} · ${SS.formatDate(record.paidAt)}</small></div><b>${SS.money(record.amount)}</b></div>`).join('') : '<div class="empty-state compact"><h3>No completed settlements</h3><p>Paid settlements will appear here.</p></div>';
     }

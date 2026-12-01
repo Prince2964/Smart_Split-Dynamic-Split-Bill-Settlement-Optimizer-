@@ -487,7 +487,7 @@ SS.budget = {
         if (activitiesInput) activitiesInput.value = current.categories['Activities'] > 0 ? current.categories['Activities'] : '';
 
         const form = document.getElementById('editBudgetForm');
-        form.onsubmit = e => {
+        form.onsubmit = async e => {
             e.preventDefault();
             const errBox = document.getElementById('editBudgetError');
             if (errBox) errBox.textContent = '';
@@ -495,13 +495,14 @@ SS.budget = {
             try {
                 const formData = Object.fromEntries(new FormData(form));
                 const newBudget = this.parseBudgetFormData(formData);
-                this.updateGroupBudget(group.id, newBudget);
+                form.querySelector('button[type="submit"]').disabled = true;
+                await this.updateGroupBudget(group.id, newBudget);
                 modal.classList.remove('open');
                 SS.notifications.success('Budget saved successfully');
                 if (typeof onUpdate === 'function') onUpdate();
             } catch (err) {
                 if (errBox) errBox.textContent = err.message || 'Unable to save budget. Please check the values.';
-            }
+            } finally { form.querySelector('button[type="submit"]').disabled = false; }
         };
 
         modal.classList.add('open');
@@ -510,7 +511,7 @@ SS.budget = {
     /**
      * Persists new budget data inside the group object in localStorage.
      */
-    updateGroupBudget(groupId, budgetData) {
+    async updateGroupBudget(groupId, budgetData) {
         const group = SS.group(groupId);
         if (!group) throw new Error('Group not found.');
         const user = SS.currentUser();
@@ -518,6 +519,10 @@ SS.budget = {
             throw new Error('Only the group admin can modify the budget.');
         }
 
+        const response = await SS.api.request(`/groups/${encodeURIComponent(groupId)}/budget`, {
+            method: 'PUT', body: JSON.stringify(budgetData)
+        });
+        group.ledgerVersion = response.ledgerVersion;
         group.budget = {
             total: Number(budgetData.total) || 0,
             categories: {

@@ -12,6 +12,7 @@ const {
 } = require("../controllers/groupExpenseController");
 
 router.use(authMiddleware);
+router.post('/:groupId/:expenseId/generate', require('../controllers/ledgerController').generateRecurring);
 
 router.post("/:groupId", createGroupExpense);
 router.get("/:groupId", getGroupExpenses);

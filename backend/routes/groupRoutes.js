@@ -10,17 +10,23 @@ const {
     previewInvitation,
     inviteByEmail,
     createInviteLink,
-    joinGroup,
-    markSettlementPaid,
-    deleteGroup
+    joinGroup
 } = require("../controllers/groupController");
+
+const { markSettlementPaid, deleteGroup, updateBudget, removeMember } = require('../controllers/ledgerController');
 
 // Public route: recipient can view invitation before login
 router.get("/invitation/:token", previewInvitation);
 
 // All routes below require authentication
 router.use(authMiddleware);
+const workspace = require('../controllers/workspaceController');
+router.get('/snapshot', workspace.snapshot);
+router.get('/invitations/mine', workspace.invitations);
+router.post('/invitations/:invitationId/respond', workspace.respondInvitation);
 router.post("/:groupId/settlements/paid", markSettlementPaid);
+router.put('/:groupId/budget', updateBudget);
+router.delete('/:groupId/members/:memberId', removeMember);
 
 router.post("/", createGroup);
 router.get("/", getGroups);

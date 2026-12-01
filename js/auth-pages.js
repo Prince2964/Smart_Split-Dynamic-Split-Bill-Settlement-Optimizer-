@@ -97,7 +97,7 @@ SS.authPages = {
                     );
 
                     const next = SS.query("next");
-                    location.href = next || "dashboard.html";
+                    location.href = SS.safeNext(next);
                 } catch (error) {
                     errorBox.textContent = error.message;
                     button.disabled = false;
