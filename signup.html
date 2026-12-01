@@ -9,6 +9,7 @@
   <link href="css/common.css" rel="stylesheet"/>
   <link href="css/auth.css" rel="stylesheet"/>
   <link href="css/signup.css" rel="stylesheet"/>
+   <link href="css/workspace.css" rel="stylesheet"/>
  </head>
  <body data-page="signup">
   <main class="auth-shell">
@@ -31,7 +32,7 @@
       </span>
      </h1>
      <p>
-      Create your local demo account and build a group in minutes.
+      Create your account and start sharing expenses in minutes.
      </p>
     </div>
     <div class="auth-benefits">
@@ -58,42 +59,32 @@
       Get started
      </h2>
      <p class="muted">
-      Your data stays in this browser for Phase 1.
+      Your groups stay in sync across your devices.
      </p>
      <form class="form-grid" id="signupForm">
       <div class="field">
-       <label>
-        Full name
-       </label>
-       <input autocomplete="name" name="name" placeholder="Prince Pathneja" required=""/>
+       <label for="name">Full name</label>
+       <input autocomplete="name" id="name" name="name" placeholder="Prince Pathneja" required=""/>
       </div>
       <div class="field">
-       <label>
-        Email
-       </label>
-       <input autocomplete="email" name="email" placeholder="prince@example.com" required="" type="email"/>
+       <label for="email">Email</label>
+       <input autocomplete="email" id="email" name="email" placeholder="prince@example.com" required="" type="email"/>
       </div>
       <div class="form-row">
        <div class="field">
-        <label>
-         Password
-        </label>
-        <input autocomplete="new-password" name="password" placeholder="Minimum 6 characters" required="" type="password"/>
+        <label for="password">Password</label>
+       <input autocomplete="new-password" id="password" name="password" placeholder="Minimum 6 characters" required="" type="password"/>
        </div>
        <div class="field">
-        <label>
-         Confirm password
-        </label>
-        <input autocomplete="new-password" name="confirmPassword" placeholder="Repeat password" required="" type="password"/>
+        <label for="confirmPassword">Confirm password</label>
+       <input autocomplete="new-password" id="confirmPassword" name="confirmPassword" placeholder="Repeat password" required="" type="password"/>
        </div>
       </div>
       <div class="form-error" id="formError">
       </div>
       <button class="btn btn-primary" type="submit">
        Create Account
-       <span>
-        →
-       </span>
+       
       </button>
      </form>
      <p class="switch-auth">

@@ -8,6 +8,7 @@
   </title>
   <link href="css/common.css" rel="stylesheet"/>
   <link href="css/dashboard.css" rel="stylesheet"/>
+   <link href="css/workspace.css" rel="stylesheet"/>
  </head>
  <body data-page="dashboard">
   <header id="siteNav">
@@ -134,7 +135,7 @@
         </h2>
        </div>
        <a class="text-btn" href="settlement-history.html">
-        History →
+        History
        </a>
       </div>
       <div id="dashboardRecentSettlements">
@@ -153,7 +154,7 @@
         </h2>
        </div>
        <a class="text-btn" href="my-groups.html">
-        View all →
+        View all
        </a>
       </div>
       <div class="group-list" id="recentGroups">
@@ -170,7 +171,7 @@
         </h2>
        </div>
        <a class="text-btn" href="invitations.html">
-        Open →
+        Open
        </a>
       </div>
       <div id="dashboardInvitationSummary">
@@ -191,7 +192,7 @@
        </p>
       </div>
       <a class="text-btn" href="create-group.html?purpose=trip">
-       Create →
+       Create
       </a>
      </div>
      <div class="quick-action">
@@ -207,7 +208,7 @@
        </p>
       </div>
       <a class="text-btn" href="create-group.html?purpose=household">
-       Create →
+       Create
       </a>
      </div>
      <div class="quick-action">
@@ -223,7 +224,7 @@
        </p>
       </div>
       <a class="text-btn" href="create-group.html?purpose=custom">
-       Create →
+       Create
       </a>
      </div>
     </section>
@@ -233,10 +234,10 @@
      </div>
      <div>
       <strong>
-       Phase 1 is browser-local
+       Stay in sync
       </strong>
       <p>
-       Invitations are matched to local accounts by email. Nothing is actually emailed and different browsers do not synchronize yet.
+       Your groups, expenses, and payment records are shared across your devices.
       </p>
      </div>
     </section>
@@ -258,6 +259,7 @@
   </script>
   <script src="js/expenses.js">
   </script>
+  <script src="shared/ledger.js"></script>
   <script src="js/calculations.js">
   </script>
   <script src="js/navigation.js">
