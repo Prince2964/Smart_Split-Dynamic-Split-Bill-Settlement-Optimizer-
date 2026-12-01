@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 const Group = require("../models/Group");
 const GroupExpense = require("../models/GroupExpense");
+const { groupTransaction, fail } = require('../services/groupTransaction');
+const ledger = require('../../shared/ledger');
 
 const toPaise = amount => Math.round(Number(amount) * 100);
 
@@ -64,7 +66,7 @@ function validateBody(body, memberIds) {
         error.status = 400;
         throw error;
     }
-    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || toPaise(amount) <= 0) {
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || amount > 1e9 || toPaise(amount) <= 0) {
         const error = new Error("Amount must be a positive number");
         error.status = 400;
         throw error;
@@ -73,6 +75,14 @@ function validateBody(body, memberIds) {
         const error = new Error("Payer must be a member of this group");
         error.status = 400;
         throw error;
+    }
+    if (body.isRecurring) {
+        for (const value of [body.startDate, body.nextDueDate, ...(body.endDate ? [body.endDate] : [])]) {
+            try { ledger.advanceDate(value, body.frequency); }
+            catch { throw fail(400, 'Enter valid recurring dates and frequency'); }
+        }
+        if (body.nextDueDate < body.startDate || (body.endDate && body.nextDueDate > body.endDate))
+            throw fail(400, 'The due date must fall within the recurring date range');
     }
     return {
         title: title.trim(),
@@ -91,6 +101,7 @@ function validateBody(body, memberIds) {
 }
 
 async function populateExpense(expense) {
+    expense.$session(null);
     await expense.populate([
         { path: "paidBy", select: "name email" },
         { path: "createdBy", select: "name email" },
@@ -105,15 +116,11 @@ const createGroupExpense = async (req, res) => {
         if (!mongoose.isValidObjectId(groupId)) {
             return res.status(400).json({ success: false, message: "Invalid group ID" });
         }
-        const group = await Group.findOne({ _id: groupId, members: req.user.id });
-        if (!group) return res.status(404).json({ success: false, message: "Group not found" });
-
-        const memberIds = group.members.map(id => id.toString());
-        const data = validateBody(req.body, memberIds);
-        const expense = await GroupExpense.create({
-            group: group._id,
-            ...data,
-            createdBy: req.user.id
+        const expense = await groupTransaction(groupId, req.user.id, async (group, session) => {
+            if (req.body.isRecurring && group.purpose !== 'household') throw fail(400, 'Recurring expenses are for household groups');
+            const data = validateBody(req.body, group.members.map(String));
+            const [created] = await GroupExpense.create([{ group: group._id, ...data, createdBy: req.user.id }], { session });
+            return created;
         });
         await populateExpense(expense);
         return res.status(201).json({
@@ -155,24 +162,16 @@ const updateGroupExpense = async (req, res) => {
         if (!mongoose.isValidObjectId(groupId) || !mongoose.isValidObjectId(expenseId)) {
             return res.status(400).json({ success: false, message: "Invalid group or expense ID" });
         }
-        const group = await Group.findOne({ _id: groupId, members: req.user.id });
-        if (!group) return res.status(404).json({ success: false, message: "Group not found" });
-
-        const expense = await GroupExpense.findOne({ _id: expenseId, group: group._id });
-        if (!expense) return res.status(404).json({ success: false, message: "Expense not found" });
-
-        const isGroupCreator = group.createdBy.toString() === req.user.id;
-        const isExpenseCreator = expense.createdBy.toString() === req.user.id;
-        if (!isGroupCreator && !isExpenseCreator) {
-            return res.status(403).json({
-                success: false,
-                message: "Only the group creator or expense creator can edit it"
-            });
-        }
-
-        const data = validateBody(req.body, group.members.map(id => id.toString()));
-        Object.assign(expense, data);
-        await expense.save();
+        const expense = await groupTransaction(groupId, req.user.id, async (group, session) => {
+            const item = await GroupExpense.findOne({ _id: expenseId, group: group._id }).session(session);
+            if (!item) throw fail(404, 'Expense not found');
+            if (String(group.createdBy) !== req.user.id && String(item.createdBy) !== req.user.id)
+                throw fail(403, 'Only the group admin or expense creator can edit it');
+            if (req.body.isRecurring && group.purpose !== 'household') throw fail(400, 'Recurring expenses are for household groups');
+            Object.assign(item, validateBody(req.body, group.members.map(String)));
+            await item.save({ session });
+            return item;
+        });
         await populateExpense(expense);
         return res.json({ success: true, message: "Group expense updated successfully", expense });
     } catch (error) {
@@ -189,25 +188,16 @@ const deleteGroupExpense = async (req, res) => {
         if (!mongoose.isValidObjectId(groupId) || !mongoose.isValidObjectId(expenseId)) {
             return res.status(400).json({ success: false, message: "Invalid group or expense ID" });
         }
-        const group = await Group.findOne({ _id: groupId, members: req.user.id });
-        if (!group) return res.status(404).json({ success: false, message: "Group not found" });
-
-        const expense = await GroupExpense.findOne({ _id: expenseId, group: group._id });
-        if (!expense) return res.status(404).json({ success: false, message: "Expense not found" });
-
-        const isGroupCreator = group.createdBy.toString() === req.user.id;
-        const isExpenseCreator = expense.createdBy.toString() === req.user.id;
-        if (!isGroupCreator && !isExpenseCreator) {
-            return res.status(403).json({
-                success: false,
-                message: "Only the group creator or expense creator can delete it"
-            });
-        }
-
-        await expense.deleteOne();
+        await groupTransaction(groupId, req.user.id, async (group, session) => {
+            const expense = await GroupExpense.findOne({ _id: expenseId, group: group._id }).session(session);
+            if (!expense) throw fail(404, 'Expense not found');
+            if (String(group.createdBy) !== req.user.id && String(expense.createdBy) !== req.user.id)
+                throw fail(403, 'Only the group admin or expense creator can delete it');
+            await expense.deleteOne({ session });
+        });
         return res.json({ success: true, message: "Group expense deleted successfully" });
     } catch (error) {
-        return res.status(500).json({ success: false, message: "Could not delete group expense" });
+        return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "Could not delete group expense" });
     }
 };
 
