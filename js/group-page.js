@@ -149,6 +149,7 @@ SS.groupPage = {
         <div class="my-balance ${myBalance > .009 ? 'receive' : myBalance < -.009 ? 'owe' : 'settled'}"><span>Your balance</span><strong>${myBalance > .009 ? '+' : ''}${SS.money(myBalance)}</strong><small>${myBalance > .009 ? 'You receive' : myBalance < -.009 ? 'You owe' : 'All settled'}</small></div>
       </div>
 
+      ${Object.keys(group.settlementStatuses || {}).length ? '<div class="notice">This group has legacy paid markers. Review <a href="settlement-history.html">payment history</a> before recording payments; legacy markers do not reduce balances.</div>' : ''}
       <div id="groupBudgetRoot"></div>
 
       <div class="group-main-grid">
@@ -180,14 +181,14 @@ SS.groupPage = {
       ${group.purpose === 'household' ? `<section class="panel recurring-panel"><div class="panel-head"><div><span class="kicker">Household automation</span><h2>Recurring expenses</h2><p>Generate a due occurrence when you are ready. Nothing is created automatically on refresh.</p></div></div><div id="recurringDue"></div></section>` : ''}
 
       <section class="panel balance-panel">
-        <div class="panel-head"><div><span class="kicker">Financial position</span><h2>Balances</h2></div><span class="formula">Paid − Share = Balance</span></div>
+        <div class="panel-head"><div><span class="kicker">Financial position</span><h2>Balances</h2></div><span class="formula">Paid − Share + Transfers = Balance</span></div>
         <div class="balance-row balance-head"><span>Member</span><span>Paid</span><span class="desktop-only">Share</span><span>Balance</span></div>
         <div id="balances"></div>
       </section>
 
       <section class="panel settlement-panel">
-        <div class="panel-head"><div><span class="kicker">The smart part</span><h2>Settlement plan</h2><p>Raw balances are reduced to the minimum practical transfers.</p></div><span class="status-pill success">${settlements.length} transfer${settlements.length === 1 ? '' : 's'}</span></div>
-        <div class="before-after"><div><span class="compare-label">BEFORE · RAW BALANCES</span><div class="raw-list">${balances.map(b => `<div><span>${SS.escape(b.name)}</span><strong class="${b.balance > .009 ? 'positive' : b.balance < -.009 ? 'negative' : 'zero'}">${b.balance > .009 ? '+' : ''}${SS.money(b.balance)}</strong></div>`).join('')}</div></div><div class="compare-arrow">→</div><div><span class="compare-label">AFTER · OPTIMIZED</span><div id="settlement" class="settlement-list"></div></div></div>
+        <div class="panel-head"><div><span class="kicker">The smart part</span><h2>Settlement plan</h2><p>Outstanding balances include all recorded payments.</p></div><span class="status-pill success">${settlements.length} transfer${settlements.length === 1 ? '' : 's'}</span></div>
+        <div class="before-after"><div><span class="compare-label">OUTSTANDING BALANCES</span><div class="raw-list">${balances.map(b => `<div><span>${SS.escape(b.name)}</span><strong class="${b.balance > .009 ? 'positive' : b.balance < -.009 ? 'negative' : 'zero'}">${b.balance > .009 ? '+' : ''}${SS.money(b.balance)}</strong></div>`).join('')}</div></div><div class="compare-arrow">→</div><div><span class="compare-label">SUGGESTED PAYMENTS</span><div id="settlement" class="settlement-list"></div></div></div>
       </section>`;
         SS.render.expenses(group, document.getElementById('expenses'), {
             filters: this.expenseFilters,
@@ -237,7 +238,7 @@ SS.groupPage = {
             SS.toast(e.message || 'Could not delete group. Please try again.');
         }
     },
-    removeMember(group, userId) {
+    async removeMember(group, userId) {
         if (group.creator !== SS.currentUser()?.id)
             return SS.toast('Only the group admin can remove members.');
         const member = group.members.find(m => m.userId === userId);
@@ -246,9 +247,9 @@ SS.groupPage = {
         if (!confirm(`Remove ${member.name} from ${group.name}? They will lose access to this group, but historical expenses remain.`))
             return;
         try {
-            SS.groups.removeMember(group.id, userId);
+            await SS.api.request(`/groups/${encodeURIComponent(group.id)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+            await this.loadRemoteGroup(group.id);
             SS.toast(`${member.name} removed from the group.`);
-            setTimeout(() => this.render(group.id), 250);
         }
         catch (e) {
             SS.toast(e.message);
@@ -319,6 +320,18 @@ SS.groupPage = {
                 this.updateSplitMode();
         });
         document.getElementById('isRecurring')?.addEventListener('change', () => this.updateRecurringFields());
+        const emailInviteForm = document.getElementById('emailInviteForm');
+        emailInviteForm?.addEventListener('submit', event => {
+            event.preventDefault();
+            const group = SS.group(SS.query('id'));
+            if (!group || group.creator !== SS.currentUser()?.id) {
+                const error = document.getElementById('inviteError');
+                if (error) error.textContent = 'Only the group admin can send invitations.';
+                return;
+            }
+            this.sendEmailInvitation(group.id);
+        });
+
         const createInviteButton = document.getElementById('createInviteLinkBtn');
         createInviteButton?.addEventListener('click', () => {
             const group = SS.group(SS.query('id'));
@@ -459,14 +472,58 @@ SS.groupPage = {
             return;
         }
         host.innerHTML = `<div class="recurring-list">${due.map(expense => `<div class="recurring-row"><div><strong>${SS.escape(expense.description)}</strong><p>${SS.escape(expense.frequency)} · Due ${SS.escape(SS.formatDate(expense.nextDueDate))} · ${SS.money(expense.amount)}</p></div><button class="btn btn-primary btn-sm generate-recurring" data-id="${SS.escape(expense.id)}">Generate Expense</button></div>`).join('')}</div>`;
-        host.querySelectorAll('.generate-recurring').forEach(button => button.addEventListener('click', () => {
+        host.querySelectorAll('.generate-recurring').forEach(button => button.addEventListener('click', async () => {
             try {
-                SS.recurring.generate(id, button.dataset.id);
+                button.disabled = true;
+                await SS.recurring.generate(id, button.dataset.id);
+                await this.loadRemoteGroup(id);
                 SS.notifications.success('Recurring expense generated');
                 this.render(id);
-            } catch (error) { SS.notifications.error(error.message); }
+            } catch (error) { button.disabled = false; SS.notifications.error(error.message); }
         }));
     },
+    async sendEmailInvitation(groupId) {
+        const form = document.getElementById('emailInviteForm');
+        const input = document.getElementById('inviteEmail');
+        const button = document.getElementById('sendEmailInviteBtn');
+        const error = document.getElementById('inviteError');
+        const results = document.getElementById('inviteResults');
+        const email = String(input?.value || '').trim().toLowerCase();
+        if (error) error.textContent = '';
+        if (results) results.innerHTML = '';
+        if (!email || !input?.checkValidity()) {
+            if (error) error.textContent = 'Please enter a valid email address.';
+            input?.focus();
+            return;
+        }
+
+        try {
+            if (button) {
+                button.disabled = true;
+                button.textContent = 'Sending...';
+            }
+            const response = await SS.api.request(
+                `/groups/${encodeURIComponent(groupId)}/invitations/email`,
+                { method: 'POST', body: JSON.stringify({ email }) }
+            );
+            if (results) {
+                const recipient = SS.escape(response.invitation?.email || email);
+                const expires = response.invitation?.expiresAt
+                    ? new Date(response.invitation.expiresAt).toLocaleString()
+                    : 'in 7 days';
+                results.innerHTML = `<div class="invite-generated"><span class="status-pill pending">Email sent</span><p>Invitation sent to <strong>${recipient}</strong>.</p><p class="muted">This invitation expires on ${SS.escape(expires)}.</p></div>`;
+            }
+            form?.reset();
+        } catch (err) {
+            if (error) error.textContent = err.message || 'Could not send invitation email.';
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.textContent = 'Send Invitation';
+            }
+        }
+    },
+
     async createReusableInviteLink(groupId) {
         const button = document.getElementById('createInviteLinkBtn');
         const result = document.getElementById('inviteResults');

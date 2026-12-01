@@ -3,7 +3,8 @@ SS.groups = {
     fromApi(apiGroup) {
         const user = SS.currentUser();
 
-        const members = (apiGroup.members || []).map(member => {
+        const removed = new Set((apiGroup.removedMembers || []).map(m => String(m._id || m.id || m)));
+        const members = [...(apiGroup.members || []), ...(apiGroup.removedMembers || [])].map(member => {
             const populated = typeof member === "object" && member !== null;
 
             const userId = String(
@@ -18,7 +19,7 @@ SS.groups = {
                 email: populated
                     ? member.email || ""
                     : userId === user?.id ? user.email : "",
-                status: "accepted",
+                status: removed.has(userId) ? 'removed' : 'accepted',
                 joinedAt: apiGroup.createdAt || ""
             };
         });
@@ -39,7 +40,9 @@ SS.groups = {
             createdAt: apiGroup.createdAt,
             thumbnail: apiGroup.thumbnail || "",
             members,
-            expenses: [],
+            expenses: (apiGroup.expenses || []).map(expense => SS.expenses.fromApi(expense)),
+            payments: apiGroup.payments || [],
+            ledgerVersion: apiGroup.ledgerVersion || 0,
             settlementStatuses: apiGroup.settlementStatuses
                 ? (typeof apiGroup.settlementStatuses.toJSON === "function"
                     ? apiGroup.settlementStatuses.toJSON()
@@ -59,6 +62,24 @@ SS.groups = {
                 description: apiGroup.meta?.description || apiGroup.description || ""
             }
         };
+    },
+
+    async refresh() {
+        const response = await SS.api.request('/groups/snapshot');
+        const groups = (response.groups || []).map(group => this.fromApi(group));
+        SS.storage.replaceGroups(groups);
+        const history = groups.flatMap(group => {
+            const names = new Map(group.members.map(m => [m.userId, m.name]));
+            const paid = group.payments.map(p => ({ ...p, id: String(p._id), groupId: group.id, groupName: group.name,
+                from: names.get(String(p.fromId)) || 'Member', to: names.get(String(p.toId)) || 'Member', status: 'paid' }));
+            const legacy = Object.entries(group.settlementStatuses || {}).filter(([,p]) => p.status === 'paid').map(([key,p]) => ({
+                ...p, id: `${group.id}:legacy:${key}`, groupId: group.id, groupName: group.name,
+                from: names.get(p.fromId) || 'Member', to: names.get(p.toId) || 'Member', status: 'legacy'
+            }));
+            return [...paid, ...legacy];
+        });
+        SS.storage.replaceSettlementHistory(history);
+        return groups;
     },
 
     async createRemote(data) {

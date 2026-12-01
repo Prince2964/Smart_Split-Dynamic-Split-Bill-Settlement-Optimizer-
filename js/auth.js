@@ -22,6 +22,7 @@ SS.auth = {
             })
         });
 
+        this.clearSession();
         // Save backend JWT token
         localStorage.setItem(
             SS.STORAGE.authToken,
@@ -61,11 +62,14 @@ SS.auth = {
         return backendUser;
     },
 
-    logout() {
+    clearSession() {
         localStorage.removeItem(SS.STORAGE.authToken);
         localStorage.removeItem(SS.STORAGE.backendUser);
-
         SS.storage.clearCurrentUser();
+        for (const key of [SS.STORAGE.groups, SS.STORAGE.invitations, SS.STORAGE.settlementHistory, SS.STORAGE.users]) SS.storage.remove(key);
+    },
+    logout() {
+        this.clearSession();
         location.href = "index.html";
     }
 };

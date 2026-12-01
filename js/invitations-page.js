@@ -1,8 +1,13 @@
 SS.invitationsPage = {
-    init() {
+    async init() {
         if (!SS.requireAuth())
             return;
         SS.navigation.render();
+        try { await SS.invitations.refresh(); }
+        catch (error) {
+            document.getElementById('invitationsList').innerHTML = `<div class="empty-state"><p>${SS.escape(error.message)}</p><button class="btn btn-primary" onclick="location.reload()">Try again</button></div>`;
+            return;
+        }
         this.render();
     },
     render() {
