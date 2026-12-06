@@ -1,9 +1,7 @@
 /* Money calculations shared by the browser and API. All arithmetic uses paise. */
 (function (root, factory) {
-    const ledger = factory();
-    if (typeof module === 'object' && module.exports) module.exports = ledger;
-    // Also expose the universal module for ESM side-effect imports in the React app.
-    root.SplitSmartLedger = ledger;
+    if (typeof module === 'object' && module.exports) module.exports = factory();
+    else root.SplitSmartLedger = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     const id = value => String(value?._id || value?.id || value || '');
     const cents = value => Math.round(Number(value) * 100);

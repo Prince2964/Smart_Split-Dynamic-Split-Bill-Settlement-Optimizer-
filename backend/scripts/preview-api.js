@@ -22,8 +22,7 @@ async function start() {
         await Expense.create({group:group._id,title:category==='Travel'?'Weekend train tickets':category==='Food'?'Dinner at the cafe':'Weekly grocery shop',amount,category,paidBy:people[0]._id,splitType:'equal',splits:people.map(p=>({user:p._id,amount:amount/3})),createdBy:people[0]._id});
     }
     const app = require('../server');
-    const port = Number(process.env.PREVIEW_PORT || 3000);
-    const server = app.listen(port,'127.0.0.1',()=>console.log(`Disposable preview API ready on port ${port}. Login: preview@example.test / PreviewOnly123!`));
+    const server = app.listen(3000,'127.0.0.1',()=>console.log('Disposable preview API ready. Login: preview@example.test / PreviewOnly123!'));
     const close = async()=>{server.close();await mongoose.disconnect();await replica.stop();process.exit(0);};
     process.on('SIGINT',close);process.on('SIGTERM',close);
 }
