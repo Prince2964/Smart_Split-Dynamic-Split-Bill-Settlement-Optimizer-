@@ -8,6 +8,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 const allowedOrigins = new Set([
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
     "http://127.0.0.1:5500",
     "http://localhost:5500",
     "http://127.0.0.1:5501",
@@ -85,6 +87,7 @@ app.use((err, req, res, next) => {
 
 const startServer = async () => {
     try {
+        if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must contain at least 32 characters');
         await connectDB();
 
         app.listen(PORT, () => {
@@ -98,4 +101,5 @@ const startServer = async () => {
     }
 };
 
-startServer();
+if (require.main === module) startServer();
+module.exports = app;
