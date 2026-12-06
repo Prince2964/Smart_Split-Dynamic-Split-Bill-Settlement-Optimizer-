@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+@theme { --font-sans: 'Segoe UI', Inter, ui-sans-serif, system-ui, sans-serif; }
+@layer base {
+  body { @apply m-0 bg-[#f5f7f9] font-sans text-base text-[#1d332b] antialiased; }
+  button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+  button { @apply cursor-pointer; }
+  button:disabled { @apply cursor-wait opacity-60; }
+  :focus-visible { @apply outline-2 outline-offset-4 outline-emerald-600; }
+}
+@layer components {
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold transition-colors disabled:opacity-60; }
+  .btn-primary { @apply bg-emerald-700 text-white hover:bg-emerald-800; }
+  .btn-secondary { @apply border border-slate-200 bg-white text-slate-600 hover:bg-slate-50; }
+  .panel { @apply rounded-2xl border border-slate-200/80 bg-white shadow-[0_3px_12px_#173c2703]; }
+  .eyebrow { @apply text-[11px] font-semibold tracking-[.15em] text-emerald-700; }
+  .field-label { @apply mb-2 block text-sm font-medium text-slate-700; }
+  .input { @apply block min-h-12 w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-base text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-3 focus:ring-emerald-600/10; }
+  .skip-link { @apply fixed -top-20 left-5 z-50 rounded-lg bg-white px-5 py-3 focus:top-4; }
+}
+select.input { appearance:none; padding-right:2.5rem; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2361726d' stroke-width='2'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-position:right 12px center; background-repeat:no-repeat; }
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important; } }
