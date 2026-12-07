@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard';
 import Groups from './pages/Groups';
 import GroupDetail from './pages/GroupDetail';
 import CreateGroup from './pages/CreateGroup';
+import Invitations, { JoinInvitation } from './pages/Invitations';
 
 export function ProtectedRoute() {
   const { user, status, error, retry, logout } = useAuth();
@@ -25,6 +26,9 @@ export default function App() {
       <Route path="groups" element={<Groups/>}/>
       <Route path="groups/new" element={<CreateGroup/>}/>
       <Route path="groups/:groupId" element={<GroupDetail/>}/>
+      <Route path="invitations" element={<Invitations/>}/>
+      <Route path="join" element={<JoinInvitation/>}/>
+      <Route path="invitation.html" element={<JoinInvitation/>}/>
     </Route></Route>
     <Route path="*" element={<EmptyState title="This page wandered off" description="Let's get you back to your workspace." action={<Link className="btn btn-primary mt-5" to="/dashboard">Go to dashboard</Link>}/>}/>
   </Routes>;
