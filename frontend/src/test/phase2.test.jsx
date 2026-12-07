@@ -9,6 +9,15 @@ import App from '../App';
 const admin={id:'u1',name:'Alex',email:'alex@example.test'};
 const members=[{_id:'u1',name:'Alex'},{_id:'u2',name:'Priya'}];
 let group,viewer;
+it('validates and saves a budget when creating a group',async()=>{
+  mount('/groups/new');const input=userEvent.setup();await screen.findByLabelText('Group name');
+  await input.type(screen.getByLabelText('Group name'),'Budget trip');await input.type(screen.getByLabelText('Overall budget (₹)'),'100');await input.type(screen.getByLabelText('Food budget (₹)'),'120');
+  await input.click(screen.getByRole('button',{name:'Create group',exact:true}));expect(await screen.findByRole('alert')).toHaveTextContent('cannot exceed');expect(api.post).not.toHaveBeenCalled();
+  await input.clear(screen.getByLabelText('Food budget (₹)'));await input.type(screen.getByLabelText('Food budget (₹)'),'80');api.post.mockResolvedValueOnce({data:{group:{_id:'g1'}}});
+  await input.click(screen.getByRole('button',{name:'Create group',exact:true}));await screen.findByRole('heading',{name:'Our home'});
+  expect(api.post).toHaveBeenCalledWith('/groups',expect.objectContaining({budget:{total:100,categories:{Travel:0,'Hotel / Stay':0,Food:80,Activities:0}}}));
+  expect(screen.getByRole('button',{name:'Sign out'})).toHaveTextContent('Log out');
+});
 function mount(path='/groups/g1') {localStorage.setItem(TOKEN_KEY,'test');return render(<MemoryRouter initialEntries={[path]}><AuthProvider><App/></AuthProvider></MemoryRouter>);}
 beforeEach(()=>{
   vi.restoreAllMocks();viewer=admin;
