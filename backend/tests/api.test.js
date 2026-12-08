@@ -32,39 +32,6 @@ async function fixture(purpose='household') {
 }
 const body = () => ({ title:'Dinner', amount:100, category:'Food', paidBy:users[0], splitType:'equal',splits:[{user:users[0]},{user:users[1]}] });
 const payment = version => ({ fromId:users[1],toId:users[0],amount:50,expectedVersion:version,requestId:crypto.randomUUID() });
-test('payment API validates, persists, is idempotent, and updates shared balances', async () => {
-    const group = await fixture(), id=String(group._id);
-    assert.equal((await request('/group-expenses/'+id,0,'POST',body())).status,201);
-    const fresh = await Group.findById(id), payload=payment(fresh.ledgerVersion);
-    assert.equal((await request(`/groups/${id}/settlements/paid`,2,'POST',payload)).status,403);
-    assert.equal((await request(`/groups/${id}/settlements/paid`,3,'POST',payload)).status,404);
-    assert.equal((await request(`/groups/${id}/settlements/paid`,1,'POST',{...payload,amount:49})).status,409);
-    assert.equal((await request(`/groups/${id}/settlements/paid`,1,'POST',payload)).status,200);
-    assert.equal((await request(`/groups/${id}/settlements/paid`,1,'POST',payload)).status,200);
-    assert.equal((await Group.findById(id)).payments.length,1);
-    const snapshot = await request('/groups/snapshot',1);
-    const saved = snapshot.data.groups.find(g=>g._id===id);
-    assert.ok(require('../../shared/ledger').balances(saved).every(r=>r.balance===0));
-});
-test('concurrent distinct payment requests record only one transfer', async () => {
-    const group=await fixture(),id=String(group._id);
-    await request('/group-expenses/'+id,0,'POST',body());
-    const v=(await Group.findById(id)).ledgerVersion;
-    const results=await Promise.all([request(`/groups/${id}/settlements/paid`,1,'POST',payment(v)),request(`/groups/${id}/settlements/paid`,1,'POST',payment(v))]);
-    assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
-    assert.equal((await Group.findById(id)).payments.length,1);
-});
-test('expense mutation invalidates a stale payment and keeps prior payment history', async () => {
-    const group=await fixture(),id=String(group._id);
-    const created=await request('/group-expenses/'+id,0,'POST',body());
-    const v=(await Group.findById(id)).ledgerVersion;
-    assert.equal((await request(`/group-expenses/${id}/${created.data.expense._id}`,0,'PUT',{...body(),amount:120})).status,200);
-    assert.equal((await request(`/groups/${id}/settlements/paid`,1,'POST',payment(v))).status,409);
-    const fresh=(await Group.findById(id)).ledgerVersion;
-    assert.equal((await request(`/groups/${id}/settlements/paid`,1,'POST',{...payment(fresh),amount:60})).status,200);
-    assert.equal((await request(`/group-expenses/${id}/${created.data.expense._id}`,0,'DELETE')).status,200);
-    assert.equal((await Group.findById(id)).payments.length,1);
-});
 test('budget permissions and member removal preserve historical identity', async () => {
     const group=await fixture(),id=String(group._id);
     assert.equal((await request(`/groups/${id}/budget`,1,'PUT',{total:100})).status,403);
@@ -106,4 +73,71 @@ test('reusable invitation joins are atomic and cannot duplicate a member', async
     const results = await Promise.all([request('/groups/join',3,'POST',{token:raw}),request('/groups/join',3,'POST',{token:raw})]);
     assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
     assert.equal((await Group.findById(group._id)).members.filter(id=>String(id)===users[3]).length,1);
+});
+
+
+
+const submitPath=id=>`/groups/${id}/settlements/requests`;
+const respondPath=(id,key)=>`${submitPath(id)}/${key}/respond`;
+async function paymentFixture(){const g=await fixture();await request('/group-expenses/'+g._id,0,'POST',body());return Group.findById(g._id);}
+
+test('only payer submits; only recipient confirms; pending balances remain unchanged',async()=>{
+ const g=await paymentFixture(),id=String(g._id),payload={...payment(g.ledgerVersion),amount:20};
+ assert.equal((await request(`/groups/${id}/settlements/paid`,1,'POST',payload)).status,410);
+ assert.equal((await request(submitPath(id),0,'POST',payload)).status,403);
+ assert.equal((await request(submitPath(id),2,'POST',payload)).status,403);
+ assert.equal((await request(submitPath(id),3,'POST',payload)).status,404);
+ assert.equal((await request(submitPath(id),1,'POST',payload)).status,200);
+ assert.equal((await request(submitPath(id),1,'POST',payload)).status,200);
+ let saved=await Group.findById(id);assert.equal(saved.payments.length,0);assert.equal(saved.settlementRequests.length,1);
+ assert.equal((await request(respondPath(id,payload.requestId),1,'POST',{action:'confirm'})).status,403);
+ assert.equal((await request(respondPath(id,payload.requestId),2,'POST',{action:'confirm'})).status,403);
+ assert.equal((await request(respondPath(id,payload.requestId),0,'POST',{action:'confirm'})).status,200);
+ assert.equal((await request(respondPath(id,payload.requestId),0,'POST',{action:'confirm'})).status,200);
+ saved=(await request('/groups/snapshot',1)).data.groups.find(g=>g._id===id);
+ assert.equal(saved.payments.length,1);assert.equal(saved.payments[0].markedBy,users[0]);
+ assert.equal(saved.settlementRequests[0].status,'confirmed');assert.equal(require('../../shared/ledger').balances(saved).find(r=>r.userId===users[1]).balance,-30);
+ assert.equal((await request(respondPath(id,payload.requestId),0,'POST',{action:'reject'})).status,409);
+});
+
+test('admin cannot confirm for another recipient and rejection preserves balances',async()=>{
+ const g=await fixture(),id=String(g._id);
+ await request('/group-expenses/'+id,0,'POST',{...body(),paidBy:users[2]});
+ const payload={...payment((await Group.findById(id)).ledgerVersion),toId:users[2]};
+ assert.equal((await request(submitPath(id),1,'POST',payload)).status,200);
+ assert.equal((await request(respondPath(id,payload.requestId),0,'POST',{action:'confirm'})).status,403);
+ assert.equal((await request(respondPath(id,payload.requestId),2,'POST',{action:'reject'})).status,200);
+ assert.equal((await request(respondPath(id,payload.requestId),2,'POST',{action:'reject'})).status,200);
+ const saved=await Group.findById(id);assert.equal(saved.payments.length,0);assert.equal(saved.settlementRequests[0].status,'rejected');
+ assert.equal((await request(respondPath(id,payload.requestId),2,'POST',{action:'confirm'})).status,409);
+});
+
+test('invalid amounts, stale versions and duplicate pending submissions are rejected',async()=>{
+ const g=await paymentFixture(),id=String(g._id),payload=payment(g.ledgerVersion);
+ for(const amount of [0,-1,0.001,1.001])assert.equal((await request(submitPath(id),1,'POST',{...payload,amount})).status,400);
+ assert.equal((await request(submitPath(id),1,'POST',{...payload,amount:51})).status,409);
+ assert.equal((await request(submitPath(id),1,'POST',{...payload,expectedVersion:0})).status,409);
+ const results=await Promise.all([request(submitPath(id),1,'POST',{...payload,amount:20}),request(submitPath(id),1,'POST',{...payload,amount:20,requestId:crypto.randomUUID()})]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ const saved=await Group.findById(id);assert.equal(saved.settlementRequests.length,1);
+ assert.equal((await request(submitPath(id),1,'POST',{...payload,amount:10,expectedVersion:saved.ledgerVersion,requestId:crypto.randomUUID()})).status,409);
+ assert.equal((await request(`/groups/${id}/members/${users[1]}`,0,'DELETE')).status,409);
+});
+
+test('concurrent confirmations apply once and preserve actual receipt after expense edits',async()=>{
+ const g=await paymentFixture(),id=String(g._id),payload=payment(g.ledgerVersion);
+ await request(submitPath(id),1,'POST',payload);
+ const expense=await Expense.findOne({group:id});await request(`/group-expenses/${id}/${expense._id}`,0,'PUT',{...body(),amount:80});
+ const results=await Promise.all([request(respondPath(id,payload.requestId),0,'POST',{action:'confirm'}),request(respondPath(id,payload.requestId),0,'POST',{action:'confirm'})]);
+ assert.deepEqual(results.map(r=>r.status),[200,200]);
+ const saved=(await request('/groups/snapshot',1)).data.groups.find(g=>g._id===id);assert.equal(saved.payments.length,1);assert.equal(require('../../shared/ledger').balances(saved).find(r=>r.userId===users[1]).balance,10);
+});
+
+test('UPI settings validate and only update the signed-in account',async()=>{
+ assert.equal((await request('/auth/me/upi',0,'PUT',{upiId:'not a upi'})).status,400);
+ assert.equal((await request('/auth/me/upi',0,'PUT',{upiId:'alex@bank',userId:users[1]})).status,200);
+ assert.equal((await User.findById(users[0])).upiId,'alex@bank');assert.equal((await User.findById(users[1])).upiId,'');
+ const g=await fixture(),snapshot=await request('/groups/snapshot',1);
+ assert.equal(snapshot.data.groups.find(x=>x._id===String(g._id)).members.find(x=>x._id===users[0]).upiId,'alex@bank');
+ assert.equal((await request('/auth/me/upi',0,'PUT',{upiId:''})).status,200);
 });
