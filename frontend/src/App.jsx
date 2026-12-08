@@ -6,6 +6,7 @@ import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
 import Groups from './pages/Groups';
 import GroupDetail from './pages/GroupDetail';
+import PaymentSettings from './pages/PaymentSettings';
 import CreateGroup from './pages/CreateGroup';
 import Invitations, { JoinInvitation } from './pages/Invitations';
 
@@ -26,6 +27,7 @@ export default function App() {
       <Route path="groups" element={<Groups/>}/>
       <Route path="groups/new" element={<CreateGroup/>}/>
       <Route path="groups/:groupId" element={<GroupDetail/>}/>
+      <Route path="payment-settings" element={<PaymentSettings/>}/>
       <Route path="invitations" element={<Invitations/>}/>
       <Route path="join" element={<JoinInvitation/>}/>
       <Route path="invitation.html" element={<JoinInvitation/>}/>
