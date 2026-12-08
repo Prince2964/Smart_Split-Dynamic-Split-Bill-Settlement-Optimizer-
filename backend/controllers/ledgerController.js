@@ -14,30 +14,6 @@ const endpoint = handler => async (req, res) => {
 };
 const admin = (group, userId) => { if (String(group.createdBy) !== userId) throw fail(403, 'Only the group admin can do this'); };
 
-exports.markSettlementPaid = endpoint(req => groupTransaction(req.params.groupId, req.user.id, async (group, session) => {
-    const { requestId, fromId, toId, amount, expectedVersion } = req.body || {};
-    if (typeof requestId !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(requestId) ||
-        !mongoose.isValidObjectId(fromId) || !mongoose.isValidObjectId(toId) || fromId === toId ||
-        typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 1e9 ||
-        Math.abs(amount * 100 - Math.round(amount * 100)) > 0.00001 || !Number.isSafeInteger(expectedVersion))
-        throw fail(400, 'Invalid payment details. Refresh the group and try again.');
-    if (![fromId, toId, String(group.createdBy)].includes(req.user.id)) throw fail(403, 'Only the payer, recipient, or group admin can record this payment');
-    const existing = group.payments.find(p => p.requestId === requestId);
-    if (existing) {
-        if (String(existing.fromId) !== fromId || String(existing.toId) !== toId || existing.amount !== amount)
-            throw fail(409, 'Payment request already used for a different transfer');
-        return { payment: existing, payments: group.payments, ledgerVersion: group.ledgerVersion };
-    }
-    if (expectedVersion !== group.ledgerVersion - 1) throw fail(409, 'The group changed. Refresh before recording this payment.');
-    const expenses = await GroupExpense.find({ group: group._id }).session(session).lean();
-    const current = ledger.simplify(ledger.balances(group, expenses));
-    if (!current.some(p => p.fromId === fromId && p.toId === toId && ledger.cents(amount) >= 1 && ledger.cents(amount) <= ledger.cents(p.amount)))
-        throw fail(409, 'The payment exceeds the outstanding transfer or the transfer changed. Refresh the group.');
-    group.payments.push({ requestId, fromId, toId, amount, markedBy: req.user.id });
-    await group.save({ session });
-    return { payment: group.payments[group.payments.length - 1], payments: group.payments, ledgerVersion: group.ledgerVersion };
-}));
-
 exports.updateBudget = endpoint(req => groupTransaction(req.params.groupId, req.user.id, async (group, session) => {
     admin(group, req.user.id);
     group.budget = validateBudget(req.body);
@@ -50,6 +26,7 @@ exports.removeMember = endpoint(req => groupTransaction(req.params.groupId, req.
     const memberId = req.params.memberId;
     if (!mongoose.isValidObjectId(memberId) || memberId === String(group.createdBy)) throw fail(400, 'Invalid member to remove');
     if (!group.members.some(m => String(m) === memberId)) throw fail(404, 'Member not found');
+    if (group.settlementRequests.some(r => r.status === 'pending' && [String(r.fromId), String(r.toId)].includes(memberId))) throw fail(409, 'Review pending payments before removing this member');
     const expenses = await GroupExpense.find({ group: group._id }).session(session).lean();
     const balance = ledger.balances(group, expenses).find(r => r.userId === memberId);
     if (balance?.balance) throw fail(409, 'Settle this member’s balance before removing them');
