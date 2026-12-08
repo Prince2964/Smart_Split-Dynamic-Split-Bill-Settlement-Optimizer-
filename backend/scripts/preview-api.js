@@ -2,7 +2,7 @@
 const path = require('node:path');
 process.env.MONGOMS_DOWNLOAD_DIR = path.resolve(__dirname, '../../.cache/mongodb-binaries');
 process.env.JWT_SECRET = 'preview-only-secret-never-use-in-production';
-process.env.FRONTEND_URL = 'http://127.0.0.1:5500';
+process.env.FRONTEND_URL = process.env.PREVIEW_FRONTEND_URL || 'http://127.0.0.1:5500';
 process.env.RESEND_API_KEY = '';
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
@@ -22,7 +22,8 @@ async function start() {
         await Expense.create({group:group._id,title:category==='Travel'?'Weekend train tickets':category==='Food'?'Dinner at the cafe':'Weekly grocery shop',amount,category,paidBy:people[0]._id,splitType:'equal',splits:people.map(p=>({user:p._id,amount:amount/3})),createdBy:people[0]._id});
     }
     const app = require('../server');
-    const server = app.listen(3000,'127.0.0.1',()=>console.log('Disposable preview API ready. Login: preview@example.test / PreviewOnly123!'));
+    const port = Number(process.env.PREVIEW_PORT || 3000);
+    const server = app.listen(port,'127.0.0.1',()=>console.log(`Disposable preview API ready on port ${port}. Login: preview@example.test / PreviewOnly123!`));
     const close = async()=>{server.close();await mongoose.disconnect();await replica.stop();process.exit(0);};
     process.on('SIGINT',close);process.on('SIGTERM',close);
 }

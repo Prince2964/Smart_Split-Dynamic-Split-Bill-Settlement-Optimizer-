@@ -17,7 +17,7 @@ SS.render = {
           <div class="group-card-top"><span class="purpose-badge ${SS.escape(g.purpose)}">${SS.icon(g.purpose)} ${SS.escape(SS.label(g.purpose))}</span><span class="group-created">${SS.formatDate(g.createdAt)}</span></div>
           <h3>${SS.escape(g.name)}</h3>
           <p>${g.purpose === 'trip' && g.meta?.destination ? SS.escape(g.meta.destination) + ' · ' : ''}${members.length} members · ${expenses.length} expenses</p>
-          <div class="group-card-bottom"><strong>${SS.money(total)}</strong><div class="group-card-actions"><a class="text-btn" href="group.html?id=${encodeURIComponent(g.id)}">Open group →</a></div></div>
+          <div class="group-card-bottom"><strong>${SS.money(total)}</strong><div class="group-card-actions"><a class="text-btn" href="group.html?id=${encodeURIComponent(g.id)}">Open group</a></div></div>
         </div>
       </article>`;
         }).join('');
@@ -41,8 +41,8 @@ SS.render = {
             return `<article class="invite-card ${direction === 'sent' ? 'sent-invite' : ''}">
         <div class="invite-avatar"><img src="${SS.escape(SS.thumbnail(g || { purpose: 'custom' }))}" alt=""></div>
         <div class="invite-body">
-          <div class="invite-title"><strong>${SS.escape(g?.name || 'Group')}</strong><span class="status-pill ${statusClass(status)}">${statusText(status)}</span></div>
-          <p>${direction === 'sent' ? `To <b>${SS.escape(i.name || '')}</b> · ${SS.escape(i.email || '')}` : `${SS.escape(i.invitedByName || 'Someone')} invited you · ${SS.escape(SS.label(g?.purpose))}`}${expiresText}</p>
+          <div class="invite-title"><strong>${SS.escape(i.groupName || g?.name || 'Group')}</strong><span class="status-pill ${statusClass(status)}">${statusText(status)}</span></div>
+          <p>${direction === 'sent' ? `To <b>${SS.escape(i.name || '')}</b> · ${SS.escape(i.email || '')}` : `${SS.escape(i.invitedByName || 'Someone')} invited you · ${SS.escape(SS.label(i.purpose || g?.purpose))}`}${expiresText}</p>
           ${direction === 'sent' && i.token ? `<div class="invite-meta-line">Invitation ID <code>${SS.escape(i.id)}</code></div>` : ''}
           ${direction === 'received' && pending ? `<div class="invite-actions"><button class="btn btn-primary btn-sm invite-accept" data-id="${SS.escape(i.id)}">Accept</button><button class="btn btn-soft btn-sm invite-decline" data-id="${SS.escape(i.id)}">Decline</button></div>` : ''}
         </div>
@@ -55,24 +55,26 @@ SS.render = {
             ? `<div class="invite-section"><div class="invite-section-title"><span>Sent by you</span><small>${sent.filter(i => i.status === 'pending').length} pending</small></div>${sent.map(i => inviteCard(i, 'sent')).join('')}</div>`
             : '';
         host.innerHTML = receivedHtml + sentHtml;
-        host.querySelectorAll('.invite-accept').forEach(b => b.addEventListener('click', () => {
+        host.querySelectorAll('.invite-accept').forEach(b => b.addEventListener('click', async () => {
             try {
-                const g = SS.invitations.accept(b.dataset.id);
+                b.disabled = true;
+                const g = await SS.invitations.accept(b.dataset.id);
                 SS.toast('Invitation accepted 🎉');
                 setTimeout(() => location.href = `group.html?id=${encodeURIComponent(g.id)}`, 300);
             }
             catch (e) {
-                SS.toast(e.message);
+                b.disabled = false; SS.toast(e.message);
             }
         }));
-        host.querySelectorAll('.invite-decline').forEach(b => b.addEventListener('click', () => {
+        host.querySelectorAll('.invite-decline').forEach(b => b.addEventListener('click', async () => {
             try {
-                SS.invitations.decline(b.dataset.id);
+                b.disabled = true;
+                await SS.invitations.decline(b.dataset.id);
                 SS.toast('Invitation declined.');
                 setTimeout(() => location.reload(), 250);
             }
             catch (e) {
-                SS.toast(e.message);
+                b.disabled = false; SS.toast(e.message);
             }
         }));
     },
@@ -136,22 +138,25 @@ SS.render = {
             return;
         }
         host.innerHTML = items.map(s => {
-            const status = SS.calculations.settlementStatus(group, s);
+            const canRecord = [s.fromId, s.toId, group.creator].includes(SS.currentUser()?.id);
+            const status = 'pending';
             const action = status === 'paid'
                 ? '<span class="status-pill success">✓ Paid</span>'
-                : `<button class="btn btn-soft btn-sm mark-settlement-paid" data-from="${SS.escape(s.fromId)}" data-to="${SS.escape(s.toId)}" data-amount="${SS.escape(s.amount)}">Mark Paid</button>`;
-            return `<div class="settlement-row"><div class="settlement-flow"><strong>${SS.escape(s.from)}</strong><span>→</span><strong>${SS.escape(s.to)}</strong></div><div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end"><strong>${SS.money(s.amount)}</strong>${action}</div></div>`;
+                : `<button class="btn btn-soft btn-sm mark-settlement-paid" data-from="${SS.escape(s.fromId)}" data-to="${SS.escape(s.toId)}" data-amount="${SS.escape(s.amount)}">Record payment</button>`;
+            return `<div class="settlement-row"><div class="settlement-flow"><strong>${SS.escape(s.from)}</strong><span>→</span><strong>${SS.escape(s.to)}</strong></div><div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end"><strong>${SS.money(s.amount)}</strong>${canRecord ? action : '<span class="muted">Awaiting payment</span>'}</div></div>`;
         }).join('');
         host.querySelectorAll('.mark-settlement-paid').forEach(button => button.addEventListener('click', async () => {
+            if (!confirm('Record this payment as already made? SplitSmart records payments; it does not move money.')) return;
+            button.dataset.requestId ||= crypto.randomUUID();
             button.disabled = true;
             try {
                 await SS.calculations.markSettlementPaid(group.id, {
                     fromId: button.dataset.from,
                     toId: button.dataset.to,
                     amount: Number(button.dataset.amount)
-                });
+                }, button.dataset.requestId);
                 options.onChanged?.();
-                SS.toast('Settlement marked as paid.');
+                SS.toast('Payment recorded. Balances updated.');
             }
             catch (e) {
                 SS.toast(e.message || 'Could not save settlement status.');

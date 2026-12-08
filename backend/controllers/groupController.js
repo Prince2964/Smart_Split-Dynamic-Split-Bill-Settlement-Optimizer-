@@ -6,11 +6,13 @@ const { Resend } = require("resend");
 const Group = require("../models/Group");
 const GroupExpense = require("../models/GroupExpense");
 const User = require("../models/User");
+const validateBudget = require("../services/budget");
 
 const resend = process.env.RESEND_API_KEY
     ? new Resend(process.env.RESEND_API_KEY)
     : null;
 
+const escapeHtml = value => String(value || '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
 const INVITATION_DAYS = 7;
 const INVITATION_MS = INVITATION_DAYS * 24 * 60 * 60 * 1000;
 
@@ -44,7 +46,7 @@ const createGroup = async (req, res) => {
             meta = {}
         } = req.body;
 
-        if (!name || !name.trim()) {
+        if (typeof name !== "string" || !name.trim()) {
             return res.status(400).json({
                 success: false,
                 message: "Group name is required"
@@ -63,16 +65,7 @@ const createGroup = async (req, res) => {
             purpose,
             description: String(description || "").trim(),
             thumbnail,
-            budget: {
-                total: Number(budget.total) || 0,
-                categories: {
-                    Travel: Number(budget.categories?.Travel) || 0,
-                    "Hotel / Stay":
-                        Number(budget.categories?.["Hotel / Stay"]) || 0,
-                    Food: Number(budget.categories?.Food) || 0,
-                    Activities: Number(budget.categories?.Activities) || 0
-                }
-            },
+            budget: validateBudget(budget),
             meta: {
                 destination: String(meta.destination || "").trim(),
                 startDate: meta.startDate || "",
@@ -93,9 +86,9 @@ const createGroup = async (req, res) => {
     } catch (error) {
         console.error("Create group error:", error);
 
-        return res.status(500).json({
+        return res.status(error.status || 500).json({
             success: false,
-            message: "Could not create group"
+            message: error.status ? error.message : "Could not create group"
         });
     }
 };
@@ -106,6 +99,7 @@ const getGroups = async (req, res) => {
         const groups = await Group.find({ members: req.user.id })
             .populate("createdBy", "name email")
             .populate("members", "name email")
+            .populate("removedMembers", "name email")
             .select("-invitations.tokenHash")
             .sort({ createdAt: -1 });
 
@@ -138,6 +132,7 @@ const getGroupById = async (req, res) => {
         })
             .populate("createdBy", "name email")
             .populate("members", "name email")
+            .populate("removedMembers", "name email")
             .select("-invitations.tokenHash");
 
         if (!group) {
@@ -270,11 +265,11 @@ const createInvitation = async (req, res, type) => {
                 html: `
                     <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
                         <h2>You're invited to SplitSmart!</h2>
-                        <p>${inviter?.name || "A group admin"} invited you to join
-                           <strong>${group.name}</strong>.</p>
+                        <p>${escapeHtml(inviter?.name || "A group admin")} invited you to join
+                           <strong>${escapeHtml(group.name)}</strong>.</p>
                         <p>Use the button below to open your invitation.
                            Sign in or create an account with
-                           <strong>${email}</strong> to accept it.</p>
+                           <strong>${escapeHtml(email)}</strong> to accept it.</p>
                         <p>
                             <a href="${inviteUrl}"
                                style="display:inline-block;padding:12px 20px;
@@ -482,15 +477,13 @@ const joinGroup = async (req, res) => {
             });
         }
 
-        group.members.push(req.user.id);
-
-        // Email invitations are one-use.
-        // Link invitations remain pending until expiry, so others can join too.
-        if (invitation.type === "email") {
-            invitation.status = "accepted";
-        }
-
-        await group.save();
+        const update = { $addToSet: { members: req.user.id }, $pull: { removedMembers: req.user.id }, $inc: { ledgerVersion: 1 } };
+        if (invitation.type === 'email') update.$set = { 'invitations.$.status': 'accepted' };
+        const joined = await Group.findOneAndUpdate({
+            _id: group._id, members: { $ne: req.user.id },
+            invitations: { $elemMatch: { _id: invitation._id, tokenHash, status: 'pending', expiresAt: { $gt: new Date() } } }
+        }, update, { new: true });
+        if (!joined) return res.status(409).json({ success: false, message: 'Invitation changed or you already joined. Refresh and try again.' });
 
         return res.json({
             success: true,
@@ -507,106 +500,6 @@ const joinGroup = async (req, res) => {
     }
 };
 
-// Mark a current settlement as paid and persist the status in MongoDB.
-const markSettlementPaid = async (req, res) => {
-    try {
-        const { groupId } = req.params;
-        const { statusKey, fromId, toId, amount } = req.body || {};
-
-        if (!mongoose.isValidObjectId(groupId)) {
-            return res.status(400).json({ success: false, message: "Invalid group ID" });
-        }
-        if (typeof statusKey !== "string" || !statusKey || statusKey.length > 2000 ||
-            typeof fromId !== "string" || typeof toId !== "string" ||
-            !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
-            return res.status(400).json({ success: false, message: "Invalid settlement details" });
-        }
-
-        const group = await Group.findOne({ _id: groupId, members: req.user.id });
-        if (!group) {
-            return res.status(404).json({ success: false, message: "Group not found or you are not a member" });
-        }
-
-        // Must match SS.calculations.settlementStorageKey() in the frontend.
-        // MongoDB Map keys cannot contain dots or dollar signs.
-        const safeKey = statusKey.replace(/\./g, "%2E").replace(/\$/g, "%24");
-
-        const existing = group.settlementStatuses?.get
-            ? group.settlementStatuses.get(safeKey)
-            : group.settlementStatuses?.[safeKey];
-
-        if (existing?.status === "paid") {
-            return res.json({
-                success: true,
-                status: existing,
-                settlementStatuses: group.settlementStatuses?.toJSON
-                    ? group.settlementStatuses.toJSON()
-                    : group.settlementStatuses || {}
-            });
-        }
-
-        const paidAt = new Date();
-
-        const status = {
-            status: "paid",
-            paidAt,
-            markedBy: req.user.id,
-            fromId,
-            toId,
-            amount: Number(amount)
-        };
-
-        if (group.settlementStatuses?.set) {
-            group.settlementStatuses.set(safeKey, status);
-        } else {
-            group.settlementStatuses = {
-                ...(group.settlementStatuses || {}),
-                [safeKey]: status
-            };
-        }
-
-        group.markModified("settlementStatuses");
-        await group.save();
-
-        const settlementStatuses = group.settlementStatuses?.toJSON
-            ? group.settlementStatuses.toJSON()
-            : group.settlementStatuses;
-        return res.json({ success: true, status, settlementStatuses });
-    } catch (error) {
-        console.error("Mark settlement paid error:", error);
-        return res.status(500).json({ success: false, message: "Could not save settlement status" });
-    }
-};
-
-// Delete a group and its expenses. Only the group creator/admin may do this.
-const deleteGroup = async (req, res) => {
-    try {
-        const { groupId } = req.params;
-        if (!mongoose.Types.ObjectId.isValid(groupId)) {
-            return res.status(400).json({ success: false, message: "Invalid group ID" });
-        }
-
-        const group = await Group.findById(groupId);
-        if (!group) {
-            return res.status(404).json({ success: false, message: "Group not found" });
-        }
-
-        const currentUserId = String(req.user.id || req.user._id || "");
-        if (String(group.createdBy) !== currentUserId) {
-            return res.status(403).json({ success: false, message: "Only the group admin can delete this group" });
-        }
-
-        // Remove child expenses first so no orphaned records remain.
-        await GroupExpense.deleteMany({ group: group._id });
-        await Group.deleteOne({ _id: group._id });
-
-        return res.json({ success: true, message: "Group deleted successfully", groupId });
-    } catch (error) {
-        console.error("Delete group error:", error);
-        return res.status(500).json({ success: false, message: "Could not delete group" });
-    }
-};
-
 module.exports = {
     createGroup,
     getGroups,
@@ -615,6 +508,4 @@ module.exports = {
     inviteByEmail,
     createInviteLink,
     joinGroup,
-    markSettlementPaid,
-    deleteGroup
 };

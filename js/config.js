@@ -13,8 +13,8 @@ SS.STORAGE = Object.freeze({
 
 SS.APP = Object.freeze({
     name: 'SplitSmart',
-    version: '1.7.0',
-    demo: true
+    version: '2.0.0',
+    demo: false
 });
 
 // Backend base URL
@@ -49,6 +49,10 @@ SS.api = {
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
+            if (response.status === 401 && token && !['/auth/login', '/auth/register'].includes(path)) {
+                SS.auth.clearSession();
+                location.href = 'login.html?next=' + encodeURIComponent(SS.currentPageUrl());
+            }
             throw new Error(
                 data.message || `Request failed (${response.status})`
             );

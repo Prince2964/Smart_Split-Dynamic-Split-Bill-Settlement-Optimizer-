@@ -5,7 +5,7 @@ const User = require('../models/User');
 
 exports.snapshot = async (req, res, next) => {
     try {
-        const groups = await Group.find({ members: req.user.id }).populate('members', 'name email upiId').populate('removedMembers createdBy', 'name email')
+        const groups = await Group.find({ members: req.user.id }).populate('members removedMembers createdBy', 'name email')
             .select('-invitations.tokenHash').sort({ createdAt: -1 }).lean();
         const expenses = await GroupExpense.find({ group: { $in: groups.map(g => g._id) } })
             .populate('paidBy createdBy splits.user', 'name email').sort({ createdAt: -1 }).lean();
