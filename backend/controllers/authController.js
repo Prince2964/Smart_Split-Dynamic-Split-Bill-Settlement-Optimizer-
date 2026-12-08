@@ -64,8 +64,7 @@ const register = async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email,
-                upiId: user.upiId || ''
+                email: user.email
             }
         });
     } catch (error) {
@@ -144,8 +143,7 @@ const login = async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email,
-                upiId: user.upiId || ''
+                email: user.email
             }
         });
     } catch (error) {
@@ -176,8 +174,7 @@ const getMe = async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email,
-                upiId: user.upiId || ''
+                email: user.email
             }
         });
     } catch (error) {

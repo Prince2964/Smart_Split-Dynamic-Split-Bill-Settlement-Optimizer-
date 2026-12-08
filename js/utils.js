@@ -18,7 +18,7 @@ SS.currentUser = () => SS.storage.users().find(u => u.id === SS.storage.currentU
 SS.initials = name => (String(name || 'U').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('') || 'U').toUpperCase();
 SS.currentPageUrl = () => `${location.pathname.split('/').pop() || 'index.html'}${location.search || ''}${location.hash || ''}`;
 SS.requireAuth = () => {
-    if (SS.currentUser()) return true;
+    if (SS.currentUser() && localStorage.getItem(SS.STORAGE.authToken)) return true;
     const current = SS.currentPageUrl();
     const publicPages = ['index.html', 'login.html', 'signup.html'];
     const page = location.pathname.split('/').pop() || 'index.html';
@@ -26,9 +26,17 @@ SS.requireAuth = () => {
     return false;
 };
 SS.requireGuest = () => {
-    if (!SS.currentUser()) return true;
-    location.href = SS.query('next') || 'dashboard.html';
+    if (!SS.currentUser() || !localStorage.getItem(SS.STORAGE.authToken)) return true;
+    location.href = SS.safeNext(SS.query('next'));
     return false;
+};
+SS.safeNext = value => {
+    try {
+        const target = new URL(value || 'dashboard.html', location.href);
+        const allowed = ['dashboard.html', 'group.html', 'my-groups.html', 'create-group.html', 'invitations.html', 'invitation.html', 'settlement-history.html'];
+        return target.origin === location.origin && allowed.includes(target.pathname.split('/').pop())
+            ? target.pathname + target.search + target.hash : 'dashboard.html';
+    } catch { return 'dashboard.html'; }
 };
 SS.readImageAsDataUrl = file => new Promise((resolve, reject) => {
     if (!file) return resolve('');

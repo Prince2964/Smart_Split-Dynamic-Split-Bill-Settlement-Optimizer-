@@ -15,6 +15,5 @@ router.post("/login", login);
 
 // Protected route
 router.get("/me", authMiddleware, getMe);
-router.put('/me/upi', authMiddleware, require('../controllers/paymentApprovalController').saveUpi);
 
 module.exports = router;

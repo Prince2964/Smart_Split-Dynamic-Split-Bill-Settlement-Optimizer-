@@ -93,28 +93,6 @@ const groupSchema = new mongoose.Schema(
             ref: "User"
         }],
 
-        removedMembers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-        ledgerVersion: { type: Number, default: 0 },
-        settlementRequests: [{
-            requestId: { type: String, required: true },
-            fromId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-            toId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-            amount: { type: Number, required: true, min: 0.01 },
-            reference: { type: String, default: '', maxlength: 100 },
-            status: { type: String, enum: ['pending','confirmed','rejected'], default: 'pending' },
-            submittedAt: { type: Date, default: Date.now },
-            reviewedAt: Date,
-            reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
-        }],
-        payments: [{
-            requestId: { type: String, required: true },
-            fromId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-            toId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-            amount: { type: Number, required: true, min: 0.01 },
-            paidAt: { type: Date, default: Date.now },
-            markedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
-        }],
-
         settlementStatuses: {
             type: Map,
             of: new mongoose.Schema({

@@ -16,7 +16,6 @@ const userSchema = new mongoose.Schema(
             trim: true
         },
 
-        upiId: { type: String, default: '', trim: true, maxlength: 254 },
         password: {
             type: String,
             required: true,

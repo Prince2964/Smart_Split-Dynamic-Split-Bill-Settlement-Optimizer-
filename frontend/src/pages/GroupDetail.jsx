@@ -1,7 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { useState } from 'react';
 import { api, errorMessage } from '../lib/api';
-import Settlements from '../components/Settlements';
 import ExpenseEditor from '../components/ExpenseEditor';
 import { BudgetPanel, MemberPanel } from '../components/GroupControls';
 import { Users, ReceiptText, ArrowLeft } from 'lucide-react';
@@ -48,6 +47,6 @@ function GroupWorkspace() {
     <MemberPanel key={group._id+group.ledgerVersion} group={group} user={user} refresh={refresh}/></div>
     <BudgetPanel key={'budget-'+group._id+group.ledgerVersion} group={group} isAdmin={idOf(group.createdBy)===user.id} refresh={refresh}/>
     <section className="panel mt-6 overflow-x-auto p-6"><h2 className="mb-5 text-xl font-semibold">Outstanding balances</h2><table className="w-full text-left text-sm"><thead><tr className="border-b border-slate-200 text-slate-500"><th className="pb-3 font-medium">Member</th><th className="pb-3 text-right font-medium">Paid</th><th className="pb-3 text-right font-medium">Share</th><th className="pb-3 text-right font-medium">Balance</th></tr></thead><tbody>{balances.map(row=><tr key={row.userId} className="border-b border-slate-100 last:border-0"><td className="py-4 pr-3">{row.name}</td><td className="text-right tabular-nums">{money(row.paid)}</td><td className="text-right tabular-nums">{money(row.share)}</td><td className={`text-right font-semibold tabular-nums ${row.balance<0?'text-rose-600':'text-emerald-700'}`}>{money(row.balance)}</td></tr>)}</tbody></table><p className="mt-4 text-xs text-slate-500">Balances include recorded payments. A negative balance means money owed.</p></section>
-    <Settlements key={group._id} group={group} user={user} refresh={refresh}/>
+    <section className="panel mt-6 p-6"><h2 className="text-xl font-semibold">Settlement plan</h2><p className="mb-5 mt-2 text-sm text-slate-500">Suggested transfers based on the current balances.</p>{settlements.length ? <ul className="space-y-3">{settlements.map(item=><li key={`${item.fromId}-${item.toId}`} className="flex flex-wrap justify-between gap-3 rounded-xl bg-emerald-50/60 p-4"><span className="text-sm"><strong>{item.from}</strong> pays <strong>{item.to}</strong></span><strong className="text-emerald-800">{money(item.amount)}</strong></li>)}</ul>:<EmptyState title="Everyone is settled" description="No payments are outstanding in this group."/>}</section>
   </>;
 }

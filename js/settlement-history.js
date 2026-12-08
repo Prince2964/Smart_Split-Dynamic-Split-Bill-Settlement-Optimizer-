@@ -1,8 +1,13 @@
 SS.settlementHistoryPage = {
     state: { groupId: 'all', member: 'all', status: 'all', dateFrom: '', dateTo: '' },
-    init() {
+    async init() {
         if (!SS.requireAuth()) return;
         SS.navigation.render();
+        try { await SS.groups.refresh(); }
+        catch (error) {
+            document.getElementById('settlementHistoryList').innerHTML = `<div class="empty-state"><p>${SS.escape(error.message)}</p><button class="btn btn-primary" onclick="location.reload()">Try again</button></div>`;
+            return;
+        }
         this.populateFilters();
         this.bind();
         this.render();
@@ -47,6 +52,6 @@ SS.settlementHistoryPage = {
             host.innerHTML = '<div class="empty-state"><div class="empty-icon">✓</div><h3>No settlement history</h3><p>Completed settlements will be recorded here.</p></div>';
             return;
         }
-        host.innerHTML = records.map(record => `<article class="history-row"><div class="history-status">✓</div><div><strong>${SS.escape(record.from)} → ${SS.escape(record.to)}</strong><p>${SS.escape(record.groupName || 'Group')} · Paid on ${SS.formatDateTime(record.paidAt)}</p></div><div class="history-amount"><strong>${SS.money(record.amount)}</strong><span class="status-pill success">Paid</span></div></article>`).join('');
+        host.innerHTML = (records.some(r => r.status === 'legacy') ? '<div class="notice">Legacy records are old paid markers, not verified payment entries. They are retained for reference and do not reduce balances. Review them before recording any outstanding payment.</div>' : '') + records.map(record => `<article class="history-row"><div class="history-status">${record.status === 'legacy' ? '·' : '✓'}</div><div><strong>${SS.escape(record.from)} → ${SS.escape(record.to)}</strong><p>${SS.escape(record.groupName || 'Group')} · ${SS.formatDateTime(record.paidAt)}</p></div><div class="history-amount"><strong>${SS.money(record.amount)}</strong><span class="status-pill ${record.status === 'legacy' ? 'pending' : 'success'}">${record.status === 'legacy' ? 'Legacy marker' : 'Recorded'}</span></div></article>`).join('');
     }
 };

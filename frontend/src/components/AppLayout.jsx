@@ -7,7 +7,7 @@ import { GroupsProvider } from '../context/GroupsContext';
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const links = [['/dashboard','Overview',LayoutDashboard],['/groups','My groups',Users],['/groups/new','Create a group',Plus],['/invitations','Invitations',Mail],['/payment-settings','Your UPI ID',Users]];
+  const links = [['/dashboard','Overview',LayoutDashboard],['/groups','My groups',Users],['/groups/new','Create a group',Plus],['/invitations','Invitations',Mail]];
   return <GroupsProvider key={user.id}>
     <a href="#main" className="skip-link">Skip to content</a>
     <header className="fixed inset-x-0 top-0 z-40 flex h-18 items-center justify-between border-b border-slate-200 bg-white px-5 lg:hidden"><Brand/><button aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="sidebar" className="rounded-lg p-2 hover:bg-slate-100" onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button></header>
