@@ -3,6 +3,7 @@ import { useAuth } from './context/AuthContext';
 import { Button, EmptyState, ErrorState, Loading } from './components/ui';
 import AppLayout from './components/AppLayout';
 import AuthPage from './pages/AuthPage';
+import Landing from './pages/Landing';
 import PasswordPage from './pages/PasswordPage';
 import Dashboard from './pages/Dashboard';
 import Groups from './pages/Groups';
@@ -20,12 +21,12 @@ export function ProtectedRoute() {
 }
 export default function App() {
   return <Routes>
+    <Route path="/" element={<Landing/>}/>
     <Route path="/forgot-password" element={<PasswordPage key="forgot"/>}/>
     <Route path="/reset-password" element={<PasswordPage key="reset" mode="reset"/>}/>
     <Route path="/login" element={<AuthPage key="login"/>}/>
     <Route path="/signup" element={<AuthPage key="signup" signup/>}/>
     <Route element={<ProtectedRoute/>}><Route element={<AppLayout/>}>
-      <Route index element={<Navigate to="/dashboard" replace/>}/>
       <Route path="dashboard" element={<Dashboard/>}/>
       <Route path="groups" element={<Groups/>}/>
       <Route path="groups/new" element={<CreateGroup/>}/>

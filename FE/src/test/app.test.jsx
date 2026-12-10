@@ -16,6 +16,14 @@ beforeEach(() => {
 });
 
 describe('authentication and connected workspace',()=>{
+  it('shows a public landing page and opens login only when requested',async()=>{
+    mount('/');
+    expect(screen.getByRole('heading',{level:1})).toHaveTextContent('Split expenses.');
+    expect(screen.getByRole('link',{name:'Get started'})).toHaveAttribute('href','/signup');
+    expect(api.get).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('link',{name:'Log in'}));
+    await screen.findByRole('heading',{name:'Make yourself at home.'});
+  });
   it('protects group routes and preserves the destination through login',async()=>{
     mount('/groups/g1');
     await screen.findByRole('heading',{name:'Make yourself at home.'});
