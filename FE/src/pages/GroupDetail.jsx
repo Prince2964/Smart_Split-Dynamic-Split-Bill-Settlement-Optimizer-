@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useState } from 'react';
 import { api, errorMessage } from '../lib/api';
 import Settlements from '../components/Settlements';
+import BudgetAlerts from '../components/BudgetAlerts';
 import ExpenseEditor from '../components/ExpenseEditor';
 import { BudgetPanel, MemberPanel } from '../components/GroupControls';
 import { Users, ReceiptText, ArrowLeft } from 'lucide-react';
@@ -33,6 +34,7 @@ function GroupWorkspace() {
   return <><Link to="/groups" className="mb-6 inline-flex items-center gap-2 text-sm text-slate-500"><ArrowLeft size={16}/>My groups</Link><PageHeader eyebrow={purposeLabel(group.purpose)} title={group.name} description={group.description || 'All the details. Everyone on the same page.'}/>
     <section className="mb-7 grid grid-cols-1 min-[400px]:grid-cols-2 gap-4 lg:grid-cols-4">{[['Total expenses',money(total)],['Active members',group.members.length],['Your balance',money(balance)],['Suggested transfers',settlements.length]].map(([label,value])=><article key={label} className="panel p-5"><p className="text-sm text-slate-500">{label}</p><strong className="mt-3 block break-words text-2xl font-semibold tabular-nums">{value}</strong></article>)}</section>
     <div className="mb-6 flex flex-wrap gap-3"><Button disabled={busy} onClick={()=>{setEditor({});setDeleting(null);setNotice('');}}>Add expense</Button><Button variant="secondary" disabled={busy} onClick={refresh}>Refresh group</Button></div>
+    <BudgetAlerts group={group}/>
     {notice&&<p role="status" className="notice-success mb-5">{notice}</p>}
     {editor&&<ExpenseEditor key={editor._id || 'new'} group={group} expense={editor._id?editor:undefined} onCancel={()=>setEditor(null)} onSaved={()=>{setEditor(null);setNotice('Expense saved.');refresh();}}/>}
     {actionError&&<p role="alert" className="mb-5 text-rose-700">{actionError}</p>}
